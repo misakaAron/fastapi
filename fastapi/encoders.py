@@ -1,3 +1,4 @@
+import base64
 import dataclasses
 import datetime
 from collections import defaultdict, deque
@@ -82,7 +83,6 @@ def decimal_encoder(dec_value: Decimal) -> int | float:
 
 
 ENCODERS_BY_TYPE: dict[type[Any], Callable[[Any], Any]] = {
-    bytes: lambda o: o.decode(),
     Color: str,
     PyExtraColor: str,
     datetime.date: isoformat,
@@ -203,6 +203,20 @@ def jsonable_encoder(
             """
         ),
     ] = None,
+    bytes_encoding: Annotated[
+        str,
+        Doc(
+            """
+            Encoding to use for bytes and memoryview objects.
+
+            * "base64" (default): Encode bytes as base64 strings.
+            * "hex": Encode bytes as hexadecimal strings.
+
+            This is useful when response models contain bytes fields, as raw
+            bytes cannot be serialized to JSON directly.
+            """
+        ),
+    ] = "base64",
     sqlalchemy_safe: Annotated[
         bool,
         Doc(
@@ -330,6 +344,16 @@ def jsonable_encoder(
                 )
             )
         return encoded_list
+
+    if isinstance(obj, bytes):
+        if bytes_encoding == "hex":
+            return obj.hex()
+        return base64.b64encode(obj).decode("ascii")
+    if isinstance(obj, memoryview):
+        raw_bytes = obj.tobytes()
+        if bytes_encoding == "hex":
+            return raw_bytes.hex()
+        return base64.b64encode(raw_bytes).decode("ascii")
 
     if type(obj) in ENCODERS_BY_TYPE:
         return ENCODERS_BY_TYPE[type(obj)](obj)
